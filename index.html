@@ -43,7 +43,7 @@
       <div class="hero-copy">
         <p class="eyebrow"><span></span> 一图完成油菜产量表型</p>
         <h1>拍下一株油菜，<br><em>数清角果，<br>估算籽粒。</em></h1>
-        <p class="hero-lead">上传一张成熟期油菜地上部照片。系统自动标记角果候选，支持逐点校正，再结合每角果平均籽粒数给出产量估算。</p>
+        <p class="hero-lead">上传一张成熟期油菜地上部照片。系统自动标记角果候选，支持逐点校正；加入已知长度参照物后，还能测量地上部长度，并预测单株、亩产和公顷产量。</p>
         <div class="hero-actions">
           <button class="button button-primary" id="heroUploadButton" type="button">
             <svg aria-hidden="true" viewBox="0 0 20 20">
@@ -56,7 +56,7 @@
         <div class="hero-proof" aria-label="功能特点">
           <span><i></i> 浏览器本地识别</span>
           <span><i></i> 可人工校正</span>
-          <span><i></i> 导出标注图与 CSV</span>
+          <span><i></i> 测株高与预测产量</span>
         </div>
       </div>
       <div class="hero-visual" aria-hidden="true">
@@ -118,7 +118,7 @@
       <div class="section-heading">
         <div>
           <p class="eyebrow"><span></span> 交互计数台</p>
-          <h2>从照片到可复核的数据</h2>
+          <h2>从照片到可复核的株高与产量数据</h2>
         </div>
         <p>先自动识别，再按需补点或擦除。所有处理均在当前浏览器内完成。</p>
       </div>
@@ -129,6 +129,7 @@
             <div class="mode-switch" role="group" aria-label="识别模式">
               <button class="mode-button is-active" type="button" data-mode="pods">角果计数</button>
               <button class="mode-button" type="button" data-mode="seeds">籽粒特写</button>
+              <button class="mode-button" type="button" data-mode="height">株高测量</button>
             </div>
             <div class="editor-actions">
               <button class="icon-button" id="undoButton" type="button" aria-label="撤销上一次补点" disabled>
@@ -163,7 +164,7 @@
               </div>
               <canvas id="imageCanvas" role="img" aria-label="油菜照片和识别标记"></canvas>
               <div class="stage-bottom">
-                <div class="tool-switch" role="group" aria-label="标记工具">
+                <div class="tool-switch marker-tool-switch" id="markerTools" role="group" aria-label="标记工具">
                   <button class="tool-button is-active" type="button" data-tool="add" aria-pressed="true">
                     <svg aria-hidden="true" viewBox="0 0 18 18"><path d="M9 3v12M3 9h12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
                     点选补计
@@ -173,7 +174,18 @@
                     擦除标记
                   </button>
                 </div>
-                <label class="marker-visibility">
+                <div class="tool-switch measure-tools" id="measureTools" role="group" aria-label="测量工具" hidden>
+                  <button class="tool-button is-active" type="button" data-measure-tool="calibrate" aria-pressed="true">
+                    <svg aria-hidden="true" viewBox="0 0 18 18"><path d="M2.5 12.7 12.7 2.5l2.8 2.8L5.3 15.5H2.5v-2.8Z" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linejoin="round"/><path d="m9.2 6 1.5 1.5M6.7 8.5l1.5 1.5M4.2 11l1.5 1.5" stroke="currentColor" stroke-width="1.2"/></svg>
+                    设比例尺
+                  </button>
+                  <button class="tool-button" type="button" data-measure-tool="height" aria-pressed="false">
+                    <svg aria-hidden="true" viewBox="0 0 18 18"><path d="M9 2v14M6.5 4.5 9 2l2.5 2.5M6.5 13.5 9 16l2.5-2.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    量株高
+                  </button>
+                  <button class="tool-button measure-clear" id="clearMeasurementButton" type="button">清除测量</button>
+                </div>
+                <label class="marker-visibility" id="markerVisibilityControl">
                   <input id="showMarkers" type="checkbox" checked>
                   <span>显示标记</span>
                 </label>
@@ -182,7 +194,7 @@
           </div>
 
           <div class="analysis-controls" id="analysisControls" aria-disabled="true">
-            <div class="control-grid">
+            <div class="control-grid standard-control-grid" id="standardControls">
               <label class="range-control">
                 <span><strong>识别灵敏度</strong><output id="sensitivityValue">62</output></span>
                 <input id="sensitivity" type="range" min="30" max="90" value="62" step="1">
@@ -198,6 +210,36 @@
                 <input id="seedRate" type="range" min="8" max="30" value="18" step="1">
                 <small>成熟甘蓝型油菜可先按 15–22 粒校正。</small>
               </label>
+            </div>
+            <div class="control-grid yield-control-grid pod-only" id="yieldControls">
+              <label class="range-control">
+                <span><strong>千粒重</strong><output id="thousandWeightValue">4.0 g</output></span>
+                <input id="thousandWeight" type="range" min="2" max="8" value="4" step="0.1">
+                <small>甘蓝型油菜可先用 3–5 g，按品种实测校正。</small>
+              </label>
+              <label class="range-control">
+                <span><strong>种植密度</strong><output id="plantDensityValue">30 株/㎡</output></span>
+                <input id="plantDensity" type="range" min="10" max="60" value="30" step="1">
+                <small>按成株期实际成苗密度填写。</small>
+              </label>
+              <label class="range-control">
+                <span><strong>田间折算系数</strong><output id="fieldFactorValue">85%</output></span>
+                <input id="fieldFactor" type="range" min="50" max="100" value="85" step="1">
+                <small>用于折减倒伏、缺株、落粒和边行差异。</small>
+              </label>
+            </div>
+            <div class="height-config" id="heightConfig" hidden>
+              <label class="number-control">
+                <span><strong>已知参照物长度</strong><small>例如 A4 纸长边 29.7 cm、短边 21 cm 或 30 cm 标尺</small></span>
+                <span class="number-input-wrap">
+                  <input id="referenceLength" type="number" min="1" max="500" step="0.1" value="29.7" inputmode="decimal">
+                  <b>cm</b>
+                </span>
+              </label>
+              <div class="height-help">
+                <p>先点“设比例尺”，在参照物两端各点一次；再点“量株高”，从主茎顶部点到地表基部。</p>
+                <button class="button button-secondary" id="autoHeightButton" type="button">自动定位上下端点</button>
+              </div>
             </div>
             <button class="button button-primary analysis-button" id="analyzeButton" type="button">
               <svg aria-hidden="true" viewBox="0 0 20 20"><path d="M3.2 10a6.8 6.8 0 1 0 2-4.8M3.2 3.7v4h4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -227,21 +269,37 @@
           <div class="result-divider"></div>
           <div class="metric-list">
             <div>
-              <span>自动识别</span>
+              <span id="autoMetricLabel">自动识别</span>
               <strong id="autoCount">0</strong>
             </div>
             <div>
-              <span>人工修正</span>
+              <span id="manualMetricLabel">人工修正</span>
               <strong id="manualCorrection">0</strong>
             </div>
             <div id="seedMetricRow">
               <span>估算总籽粒数</span>
               <strong id="estimatedSeeds">0</strong>
             </div>
+            <div id="plantYieldRow">
+              <span>预测单株产量</span>
+              <strong id="predictedPlantYield">0 g</strong>
+            </div>
+            <div id="areaYieldRow">
+              <span>预测亩产</span>
+              <strong id="predictedAreaYield">0 kg/亩</strong>
+            </div>
+            <div id="hectareYieldRow">
+              <span>预测公顷产量</span>
+              <strong id="predictedHectareYield">0 kg/hm²</strong>
+            </div>
+            <div id="measuredHeightRow" hidden>
+              <span>同图地上部长度</span>
+              <strong id="measuredHeightValue">— cm</strong>
+            </div>
           </div>
           <div class="estimate-note" id="estimateNote">
             <svg aria-hidden="true" viewBox="0 0 18 18"><circle cx="9" cy="9" r="7" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M9 8v4m0-6.8v.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
-            <span>总籽粒数按角果总数 × 平均籽粒数估算。</span>
+            <span id="estimateNoteText">产量按角果数、平均籽粒数、千粒重、种植密度和田间折算系数预测。</span>
           </div>
           <div class="result-actions">
             <button class="button button-secondary" id="exportImageButton" type="button" disabled>
@@ -362,6 +420,13 @@
         <div>
           <strong>关于籽粒数的边界</strong>
           <p>完整植株照片只能看到角果外壁，无法直接看到全部籽粒。因此网站默认采用“角果数 × 平均籽粒数”估算；只有上传脱粒后的籽粒特写，才会直接统计可见籽粒。科研试验建议对代表性角果另行考种。</p>
+        </div>
+      </div>
+      <div class="boundary-note">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 17.5 17.5 4 20 6.5 6.5 20H4v-2.5Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="m12 8 2 2m-5 1 2 2m-5 1 2 2" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+        <div>
+          <strong>关于株高与产量的边界</strong>
+          <p>单张照片没有天然的厘米尺度，必须用画面内已知长度的参照物完成标定。产量预测由角果数、平均籽粒数、千粒重、种植密度和田间折算系数计算，属于可解释的理论预测；生产或科研结论应通过多点采样和小区的实测产量验证。</p>
         </div>
       </div>
     </section>
