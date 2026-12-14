@@ -16,10 +16,20 @@
     analysisReady: false,
     quality: null,
     seedRate: 18,
+    thousandWeight: 4,
+    plantDensity: 30,
+    fieldFactor: 85,
     sensitivity: 62,
     minSize: 4,
+    referenceLength: 29.7,
+    measureTool: "calibrate",
+    measurePending: [],
+    calibration: null,
+    heightLine: null,
+    heightDetection: null,
     isDemo: false,
     demoExpected: null,
+    demoReference: null,
     lastAutoCount: 0,
     lastAnalysisMs: 0
   };
@@ -46,12 +56,37 @@
     minSizeValue: document.getElementById("minSizeValue"),
     seedRate: document.getElementById("seedRate"),
     seedRateValue: document.getElementById("seedRateValue"),
+    thousandWeight: document.getElementById("thousandWeight"),
+    thousandWeightValue: document.getElementById("thousandWeightValue"),
+    plantDensity: document.getElementById("plantDensity"),
+    plantDensityValue: document.getElementById("plantDensityValue"),
+    fieldFactor: document.getElementById("fieldFactor"),
+    fieldFactorValue: document.getElementById("fieldFactorValue"),
+    standardControls: document.getElementById("standardControls"),
+    heightConfig: document.getElementById("heightConfig"),
+    referenceLength: document.getElementById("referenceLength"),
+    autoHeightButton: document.getElementById("autoHeightButton"),
+    markerTools: document.getElementById("markerTools"),
+    measureTools: document.getElementById("measureTools"),
+    clearMeasurementButton: document.getElementById("clearMeasurementButton"),
+    markerVisibilityControl: document.getElementById("markerVisibilityControl"),
     totalCount: document.getElementById("totalCount"),
     totalUnit: document.getElementById("totalUnit"),
     autoCount: document.getElementById("autoCount"),
     manualCorrection: document.getElementById("manualCorrection"),
     estimatedSeeds: document.getElementById("estimatedSeeds"),
     seedMetricRow: document.getElementById("seedMetricRow"),
+    plantYieldRow: document.getElementById("plantYieldRow"),
+    areaYieldRow: document.getElementById("areaYieldRow"),
+    hectareYieldRow: document.getElementById("hectareYieldRow"),
+    predictedPlantYield: document.getElementById("predictedPlantYield"),
+    predictedAreaYield: document.getElementById("predictedAreaYield"),
+    predictedHectareYield: document.getElementById("predictedHectareYield"),
+    measuredHeightRow: document.getElementById("measuredHeightRow"),
+    measuredHeightValue: document.getElementById("measuredHeightValue"),
+    autoMetricLabel: document.getElementById("autoMetricLabel"),
+    manualMetricLabel: document.getElementById("manualMetricLabel"),
+    estimateNoteText: document.getElementById("estimateNoteText"),
     estimateNote: document.getElementById("estimateNote"),
     resultKicker: document.getElementById("resultKicker"),
     qualityRing: document.getElementById("qualityRing"),
@@ -129,12 +164,56 @@
     state.sensitivity = Number(elements.sensitivity.value);
     state.minSize = Number(elements.minSize.value);
     state.seedRate = Number(elements.seedRate.value);
+    state.thousandWeight = Number(elements.thousandWeight.value);
+    state.plantDensity = Number(elements.plantDensity.value);
+    state.fieldFactor = Number(elements.fieldFactor.value);
     elements.sensitivityValue.textContent = String(state.sensitivity);
     elements.minSizeValue.textContent = String(state.minSize);
     elements.seedRateValue.textContent = String(state.seedRate);
+    elements.thousandWeightValue.textContent = `${state.thousandWeight.toFixed(1)} g`;
+    elements.plantDensityValue.textContent = `${state.plantDensity} 株/㎡`;
+    elements.fieldFactorValue.textContent = `${state.fieldFactor}%`;
     updateRangeFill(elements.sensitivity);
     updateRangeFill(elements.minSize);
     updateRangeFill(elements.seedRate);
+    updateRangeFill(elements.thousandWeight);
+    updateRangeFill(elements.plantDensity);
+    updateRangeFill(elements.fieldFactor);
+  }
+
+  function calibrationScale() {
+    if (!state.calibration) return null;
+    const pixelLength = state.calibration.pixelLength || Math.hypot(
+      state.calibration.p2.x - state.calibration.p1.x,
+      state.calibration.p2.y - state.calibration.p1.y
+    );
+    if (pixelLength <= 0 || !Number.isFinite(state.calibration.knownCm)) return null;
+    return state.calibration.knownCm / pixelLength;
+  }
+
+  function currentHeightCm() {
+    if (!state.heightLine) return null;
+    const scale = calibrationScale();
+    if (!scale) return null;
+    const pixelLength = Math.hypot(
+      state.heightLine.bottom.x - state.heightLine.top.x,
+      state.heightLine.bottom.y - state.heightLine.top.y
+    );
+    return pixelLength * scale;
+  }
+
+  function yieldMetrics(podCount) {
+    const seedsPerPlant = Math.max(0, podCount) * state.seedRate;
+    const singlePlantYieldG = seedsPerPlant * state.thousandWeight / 1000;
+    const realization = state.fieldFactor / 100;
+    const hectareYieldKg = singlePlantYieldG * state.plantDensity * 10 * realization;
+    const areaYieldKgMu = hectareYieldKg / 15;
+    return {
+      seedsPerPlant,
+      singlePlantYieldG,
+      hectareYieldKg,
+      areaYieldKgMu
+    };
   }
 
   function scheduleAnalysis(delay = 170) {
@@ -144,8 +223,9 @@
   }
 
   function setMode(mode) {
-    if (!["pods", "seeds"].includes(mode)) return;
+    if (!["pods", "seeds", "height"].includes(mode)) return;
     state.mode = mode;
+    state.measurePending = [];
     document.querySelectorAll(".mode-button").forEach((button) => {
       const active = button.dataset.mode === mode;
       button.classList.toggle("is-active", active);
@@ -156,11 +236,40 @@
       node.hidden = mode !== "pods";
     });
 
-    elements.resultKicker.textContent = mode === "pods" ? "角果计数" : "籽粒特写计数";
-    elements.totalUnit.textContent = mode === "pods" ? "个角果" : "粒可见籽粒";
-    elements.seedMetricRow.hidden = mode === "seeds";
+    elements.standardControls.hidden = mode === "height";
+    elements.heightConfig.hidden = mode !== "height";
+    elements.markerTools.hidden = mode === "height";
+    elements.measureTools.hidden = mode !== "height";
+    elements.markerVisibilityControl.hidden = mode === "height";
+    elements.seedMetricRow.hidden = mode === "height";
+    elements.plantYieldRow.hidden = mode !== "pods";
+    elements.areaYieldRow.hidden = mode !== "pods";
+    elements.hectareYieldRow.hidden = mode !== "pods";
     elements.estimateNote.hidden = mode === "seeds";
-    elements.checkCalibration.parentElement.hidden = mode === "seeds";
+    elements.checkCalibration.parentElement.hidden = mode !== "pods";
+
+    if (mode === "pods") {
+      elements.resultKicker.textContent = "角果计数与产量预测";
+      elements.totalUnit.textContent = "个角果";
+      elements.autoMetricLabel.textContent = "自动识别";
+      elements.manualMetricLabel.textContent = "人工修正";
+      elements.seedMetricRow.querySelector("span").textContent = "估算总籽粒数";
+      elements.estimateNoteText.textContent = "产量按角果数、平均籽粒数、千粒重、种植密度和田间折算系数预测。";
+    } else if (mode === "seeds") {
+      elements.resultKicker.textContent = "籽粒特写计数";
+      elements.totalUnit.textContent = "粒可见籽粒";
+      elements.autoMetricLabel.textContent = "自动识别";
+      elements.manualMetricLabel.textContent = "人工修正";
+      elements.seedMetricRow.querySelector("span").textContent = "可见籽粒总数";
+    } else {
+      elements.resultKicker.textContent = "地上部长度测量";
+      elements.totalUnit.textContent = "cm";
+      elements.autoMetricLabel.textContent = "像素长度";
+      elements.manualMetricLabel.textContent = "标定比例";
+      elements.estimateNoteText.textContent = state.calibration
+        ? "比例尺已建立；长度按两点直线距离与已知参照物长度换算。"
+        : "先在参照物两端点选并输入实际长度，才能把像素换算为厘米。";
+    }
 
     if (!state.sourceCanvas) {
       resetStats();
@@ -179,8 +288,18 @@
 
   function setTool(tool) {
     state.tool = tool;
-    document.querySelectorAll(".tool-button").forEach((button) => {
+    document.querySelectorAll("#markerTools .tool-button[data-tool]").forEach((button) => {
       const active = button.dataset.tool === tool;
+      button.classList.toggle("is-active", active);
+      button.setAttribute("aria-pressed", String(active));
+    });
+  }
+
+  function setMeasureTool(tool) {
+    state.measureTool = tool;
+    state.measurePending = [];
+    document.querySelectorAll("#measureTools .tool-button[data-measure-tool]").forEach((button) => {
+      const active = button.dataset.measureTool === tool;
       button.classList.toggle("is-active", active);
       button.setAttribute("aria-pressed", String(active));
     });
@@ -196,6 +315,11 @@
     elements.autoCount.textContent = "0";
     elements.manualCorrection.textContent = "0";
     elements.estimatedSeeds.textContent = "0";
+    elements.predictedPlantYield.textContent = "0 g";
+    elements.predictedAreaYield.textContent = "0 kg/亩";
+    elements.predictedHectareYield.textContent = "0 kg/hm²";
+    elements.measuredHeightRow.hidden = true;
+    elements.measuredHeightValue.textContent = "— cm";
     elements.qualityValue.textContent = "—";
     elements.qualityLabel.textContent = "等待图像";
     elements.qualityRing.setAttribute("aria-label", "候选拟合度 0%");
@@ -277,6 +401,11 @@
     state.items = [];
     state.history = [];
     state.demoExpected = null;
+    state.demoReference = null;
+    state.calibration = null;
+    state.heightLine = null;
+    state.heightDetection = null;
+    state.measurePending = [];
     elements.canvas.width = canvas.width;
     elements.canvas.height = canvas.height;
     elements.imageName.textContent = name;
@@ -471,12 +600,71 @@
     return { canvas, expected: placed };
   }
 
+  function makeHeightDemo() {
+    const demo = makePodDemo();
+    const canvas = demo.canvas;
+    const context = canvas.getContext("2d");
+    const p1 = { x: 48, y: 165 };
+    const p2 = { x: 48, y: 825 };
+    context.save();
+    context.strokeStyle = "#f4f1e7";
+    context.lineCap = "round";
+    context.lineWidth = 28;
+    context.beginPath();
+    context.moveTo(p1.x, p1.y);
+    context.lineTo(p2.x, p2.y);
+    context.stroke();
+    context.strokeStyle = "#3f4c52";
+    context.lineWidth = 20;
+    context.beginPath();
+    context.moveTo(p1.x, p1.y);
+    context.lineTo(p2.x, p2.y);
+    context.stroke();
+    context.strokeStyle = "#f8f5eb";
+    context.lineWidth = 2.5;
+    for (let index = 0; index <= 30; index += 1) {
+      const y = p1.y + ((p2.y - p1.y) * index) / 30;
+      const length = index % 5 === 0 ? 21 : 12;
+      context.beginPath();
+      context.moveTo(p1.x - length / 2, y);
+      context.lineTo(p1.x + length / 2, y);
+      context.stroke();
+    }
+    context.fillStyle = "rgba(31, 46, 37, 0.82)";
+    context.beginPath();
+    context.roundRect(18, 100, 133, 38, 9);
+    context.fill();
+    context.fillStyle = "#f8f6ee";
+    context.font = "700 17px Microsoft YaHei, sans-serif";
+    context.fillText("参照尺 · 30 cm", 30, 126);
+    context.restore();
+    return {
+      canvas,
+      expected: null,
+      reference: { p1, p2, knownCm: 30 }
+    };
+  }
+
   async function loadDemo(mode = state.mode) {
     setStatus("生成示例", true);
-    const demo = mode === "pods" ? makePodDemo() : makeSeedDemo();
+    const demo = mode === "pods"
+      ? makePodDemo()
+      : mode === "seeds"
+        ? makeSeedDemo()
+        : makeHeightDemo();
     state.demoExpected = demo.expected;
-    await showCanvas(demo.canvas, mode === "pods" ? "示例 · 成熟期油菜样株" : "示例 · 脱粒籽粒", true);
+    if (mode === "height") {
+      elements.referenceLength.value = String(demo.reference.knownCm);
+      state.referenceLength = demo.reference.knownCm;
+    }
+    const name = mode === "pods"
+      ? "示例 · 成熟期油菜样株"
+      : mode === "seeds"
+        ? "示例 · 脱粒籽粒"
+        : "示例 · 油菜株高与比例尺";
+    await showCanvas(demo.canvas, name, true);
     state.demoExpected = demo.expected;
+    state.demoReference = demo.reference || null;
   }
 
   function backgroundProfile(data, width, height) {
@@ -617,6 +805,12 @@
         let boxMaxX = startX;
         let boxMinY = startY;
         let boxMaxY = startY;
+        let topY = height;
+        let topXSum = 0;
+        let topCount = 0;
+        let bottomY = -1;
+        let bottomXSum = 0;
+        let bottomCount = 0;
 
         while (head < tail) {
           const pixel = queue[head++];
@@ -632,6 +826,22 @@
           if (x > boxMaxX) boxMaxX = x;
           if (y < boxMinY) boxMinY = y;
           if (y > boxMaxY) boxMaxY = y;
+          if (y < topY) {
+            topY = y;
+            topXSum = x;
+            topCount = 1;
+          } else if (y === topY) {
+            topXSum += x;
+            topCount += 1;
+          }
+          if (y > bottomY) {
+            bottomY = y;
+            bottomXSum = x;
+            bottomCount = 1;
+          } else if (y === bottomY) {
+            bottomXSum += x;
+            bottomCount += 1;
+          }
 
           if (x > minX) {
             const next = pixel - 1;
@@ -688,7 +898,9 @@
           boxWidth,
           boxHeight,
           fill,
-          radius: Math.sqrt(area / Math.PI)
+          radius: Math.sqrt(area / Math.PI),
+          top: { x: topXSum / Math.max(1, topCount), y: topY },
+          bottom: { x: bottomXSum / Math.max(1, bottomCount), y: bottomY }
         });
       }
     }
@@ -765,6 +977,27 @@
     }));
   }
 
+  function detectPlantEndpoints(binary, width, height, minSize) {
+    const cleaned = morphClose(morphOpen(binary, width, height, 1), width, height, 2);
+    const minimumArea = Math.max(100, minSize * minSize * 20);
+    const components = collectComponents(cleaned, width, height, minimumArea, width * height * 0.82);
+    if (!components.length) return null;
+    const plant = components.sort((a, b) => b.area - a.area)[0];
+    const pixelLength = Math.hypot(plant.bottom.x - plant.top.x, plant.bottom.y - plant.top.y);
+    if (pixelLength < Math.max(30, minSize * 8)) return null;
+    const boundingArea = Math.max(1, plant.boxWidth * plant.boxHeight);
+    const silhouetteConsistency = clamp(plant.area / boundingArea, 0, 1);
+    return {
+      top: { ...plant.top },
+      bottom: { ...plant.bottom },
+      pixelLength,
+      area: plant.area,
+      boxWidth: plant.boxWidth,
+      boxHeight: plant.boxHeight,
+      quality: Math.round(clamp(72 + silhouetteConsistency * 18, 55, 92))
+    };
+  }
+
   function calculateQuality(components, profile, width, height) {
     if (!components.length) {
       return {
@@ -799,18 +1032,38 @@
     const imageData = state.sourceCanvas.getContext("2d", { willReadFrequently: true }).getImageData(0, 0, width, height);
     const profile = backgroundProfile(imageData.data, width, height);
     const binary = buildForegroundMask(imageData.data, width, height, profile, state.sensitivity);
-    const candidates = state.mode === "pods"
-      ? podCandidates(binary, width, height, state.minSize)
-      : seedCandidates(binary, width, height, state.minSize);
+    let candidates = [];
+    if (state.mode === "height") {
+      const detection = detectPlantEndpoints(binary, width, height, state.minSize);
+      state.heightDetection = detection;
+      if (detection && (!state.heightLine || state.heightLine.source === "auto")) {
+        state.heightLine = {
+          top: { ...detection.top },
+          bottom: { ...detection.bottom },
+          source: "auto"
+        };
+      }
+      state.quality = detection
+        ? { value: detection.quality, label: "植株轮廓已定位，建议核对上下端点" }
+        : { value: 20, label: "未定位到完整植株，请手动点选株顶和株基" };
+    } else {
+      candidates = state.mode === "pods"
+        ? podCandidates(binary, width, height, state.minSize)
+        : seedCandidates(binary, width, height, state.minSize);
+      state.quality = calculateQuality(candidates, profile, width, height);
+    }
 
     state.items = candidates;
     state.history = [];
     state.lastAutoCount = candidates.length;
-    state.quality = calculateQuality(candidates, profile, width, height);
     state.lastAnalysisMs = Math.round(performance.now() - started);
     state.analysisReady = true;
     elements.undoButton.disabled = true;
-    setStatus(candidates.length ? `已识别 ${candidates.length} 个候选` : "未识别到候选", false);
+    if (state.mode === "height") {
+      setStatus(state.heightLine ? "已定位株顶与株基" : "请手动点选株顶和株基", false);
+    } else {
+      setStatus(candidates.length ? `已识别 ${candidates.length} 个候选` : "未识别到候选", false);
+    }
     updateResults();
     render();
   }
@@ -883,9 +1136,60 @@
     };
   }
 
+  function handleHeightClick(point) {
+    state.measurePending.push(point);
+    if (state.measurePending.length < 2) {
+      render();
+      setStatus("请点选第二个端点", false);
+      return;
+    }
+
+    const [first, second] = state.measurePending;
+    const pixelLength = Math.hypot(second.x - first.x, second.y - first.y);
+    if (pixelLength < 2) {
+      state.measurePending = [];
+      showToast("两个端点太近，请重新点选");
+      render();
+      return;
+    }
+
+    if (state.measureTool === "calibrate") {
+      const knownCm = clamp(Number(elements.referenceLength.value) || 29.7, 1, 500);
+      state.referenceLength = knownCm;
+      elements.referenceLength.value = String(knownCm);
+      state.calibration = {
+        p1: { ...first },
+        p2: { ...second },
+        pixelLength,
+        knownCm
+      };
+      state.measurePending = [];
+      setMeasureTool("height");
+      setStatus("比例尺已建立，请从株顶点到地表基部", false);
+      showToast(`比例尺已建立：1 像素 = ${(knownCm / pixelLength).toFixed(4)} cm`);
+    } else {
+      state.heightLine = {
+        top: { ...first },
+        bottom: { ...second },
+        source: "manual"
+      };
+      state.measurePending = [];
+      const height = currentHeightCm();
+      setStatus(height ? `地上部长度 ${height.toFixed(1)} cm` : "株高线已设置", false);
+      showToast(height ? `地上部长度：${height.toFixed(1)} cm` : "株高线已设置，请先完成比例尺标定");
+    }
+
+    updateResults();
+    render();
+  }
+
   function handleCanvasPointer(event) {
     if (!state.analysisReady) return;
     const point = canvasPointFromEvent(event);
+    if (state.mode === "height") {
+      handleHeightClick(point);
+      return;
+    }
     if (state.tool === "erase") eraseNearest(point.x, point.y);
     else addManualMarker(point.x, point.y);
   }
@@ -896,18 +1200,49 @@
     const manualAdded = state.items.filter((item) => item.source === "manual").length;
     const removedAutomatic = Math.max(0, state.lastAutoCount - auto);
     const correction = manualAdded - removedAutomatic;
-    const estimatedSeeds = state.mode === "pods" ? total * state.seedRate : total;
     const quality = state.quality?.value ?? 0;
+    const scale = calibrationScale();
+    const heightCm = currentHeightCm();
+    const heightPixelLength = state.heightLine
+      ? Math.hypot(
+        state.heightLine.bottom.x - state.heightLine.top.x,
+        state.heightLine.bottom.y - state.heightLine.top.y
+      )
+      : 0;
 
-    elements.totalCount.textContent = total.toLocaleString("zh-CN");
-    elements.autoCount.textContent = auto.toLocaleString("zh-CN");
-    elements.manualCorrection.textContent = correction > 0 ? `+${correction}` : String(correction);
-    elements.estimatedSeeds.textContent = estimatedSeeds.toLocaleString("zh-CN");
+    if (state.mode === "height") {
+      elements.totalCount.textContent = heightCm ? heightCm.toFixed(1) : "—";
+      elements.autoCount.textContent = heightPixelLength ? `${heightPixelLength.toFixed(0)} px` : "0 px";
+      elements.manualCorrection.textContent = scale ? `${scale.toFixed(3)} cm/px` : "未标定";
+      elements.estimatedSeeds.textContent = "—";
+      elements.estimateNoteText.textContent = scale
+        ? `比例尺已建立：1 像素 = ${scale.toFixed(4)} cm。长度按两点直线距离换算。`
+        : "先在参照物两端点选并输入实际长度，才能把像素换算为厘米。";
+      elements.measuredHeightRow.hidden = true;
+    } else {
+      elements.totalCount.textContent = total.toLocaleString("zh-CN");
+      elements.autoCount.textContent = auto.toLocaleString("zh-CN");
+      elements.manualCorrection.textContent = correction > 0 ? `+${correction}` : String(correction);
+
+      if (state.mode === "pods") {
+        const yields = yieldMetrics(total);
+        elements.estimatedSeeds.textContent = yields.seedsPerPlant.toLocaleString("zh-CN");
+        elements.predictedPlantYield.textContent = `${yields.singlePlantYieldG.toFixed(2)} g`;
+        elements.predictedAreaYield.textContent = `${yields.areaYieldKgMu.toFixed(1)} kg/亩`;
+        elements.predictedHectareYield.textContent = `${yields.hectareYieldKg.toFixed(0)} kg/hm²`;
+      } else {
+        elements.estimatedSeeds.textContent = total.toLocaleString("zh-CN");
+      }
+
+      elements.measuredHeightRow.hidden = !heightCm;
+      elements.measuredHeightValue.textContent = heightCm ? `${heightCm.toFixed(1)} cm` : "— cm";
+    }
+
     elements.qualityValue.textContent = state.quality ? `${quality}` : "—";
     elements.qualityLabel.textContent = state.quality?.label ?? "等待图像";
     elements.qualityRing.setAttribute("aria-label", `候选拟合度 ${quality}%`);
     elements.ringValue.style.strokeDashoffset = String(131.95 * (1 - quality / 100));
-    elements.emptyResults.hidden = total > 0 || state.analysisReady;
+    elements.emptyResults.hidden = state.analysisReady;
   }
 
   function drawMarker(item, index, totalCount) {
@@ -957,6 +1292,87 @@
     }
   }
 
+  function drawMeasurementLine(p1, p2, color, label) {
+    const scale = clamp(elements.canvas.width / 1100, 0.8, 2.1);
+    ctx.save();
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.strokeStyle = "rgba(17, 28, 21, 0.72)";
+    ctx.lineWidth = 7 * scale;
+    ctx.beginPath();
+    ctx.moveTo(p1.x, p1.y);
+    ctx.lineTo(p2.x, p2.y);
+    ctx.stroke();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 3 * scale;
+    ctx.beginPath();
+    ctx.moveTo(p1.x, p1.y);
+    ctx.lineTo(p2.x, p2.y);
+    ctx.stroke();
+
+    [p1, p2].forEach((point) => {
+      ctx.fillStyle = "rgba(20, 31, 24, 0.9)";
+      ctx.beginPath();
+      ctx.arc(point.x, point.y, 7 * scale, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.arc(point.x, point.y, 4 * scale, 0, Math.PI * 2);
+      ctx.fill();
+    });
+
+    const midX = (p1.x + p2.x) / 2;
+    const midY = (p1.y + p2.y) / 2;
+    const fontSize = Math.round(16 * scale);
+    ctx.font = `700 ${fontSize}px Microsoft YaHei, sans-serif`;
+    const metrics = ctx.measureText(label);
+    const paddingX = 10 * scale;
+    const boxWidth = metrics.width + paddingX * 2;
+    const boxHeight = fontSize + 12 * scale;
+    const boxX = clamp(midX - boxWidth / 2, 6, elements.canvas.width - boxWidth - 6);
+    const boxY = clamp(midY - boxHeight - 14 * scale, 6, elements.canvas.height - boxHeight - 6);
+    ctx.fillStyle = "rgba(18, 30, 23, 0.88)";
+    ctx.beginPath();
+    ctx.roundRect(boxX, boxY, boxWidth, boxHeight, 8 * scale);
+    ctx.fill();
+    ctx.fillStyle = "#fffdf7";
+    ctx.fillText(label, boxX + paddingX, boxY + fontSize + 4 * scale);
+    ctx.restore();
+  }
+
+  function drawHeightOverlay() {
+    if (state.calibration) {
+      drawMeasurementLine(
+        state.calibration.p1,
+        state.calibration.p2,
+        "#65e5da",
+        `参照物 ${state.calibration.knownCm.toFixed(1)} cm`
+      );
+    }
+    if (state.heightLine) {
+      const heightCm = currentHeightCm();
+      drawMeasurementLine(
+        state.heightLine.top,
+        state.heightLine.bottom,
+        "#ffd166",
+        heightCm ? `地上部长度 ${heightCm.toFixed(1)} cm` : "地上部长度：待标定"
+      );
+    }
+    if (state.measurePending.length === 1) {
+      const point = state.measurePending[0];
+      const scale = clamp(elements.canvas.width / 1100, 0.8, 2.1);
+      ctx.save();
+      ctx.fillStyle = "#fffdf7";
+      ctx.strokeStyle = "#1e3025";
+      ctx.lineWidth = 2 * scale;
+      ctx.beginPath();
+      ctx.arc(point.x, point.y, 7 * scale, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
   function render(forceMarkers = null) {
     if (!state.sourceCanvas) {
       ctx.clearRect(0, 0, elements.canvas.width, elements.canvas.height);
@@ -964,6 +1380,10 @@
     }
     ctx.clearRect(0, 0, elements.canvas.width, elements.canvas.height);
     ctx.drawImage(state.sourceCanvas, 0, 0);
+    if (state.mode === "height") {
+      drawHeightOverlay();
+      return;
+    }
     const showMarkers = forceMarkers === null ? state.showMarkers : forceMarkers;
     if (showMarkers) {
       state.items.forEach((item, index) => drawMarker(item, index, state.items.length));
@@ -979,6 +1399,11 @@
     state.analysisReady = false;
     state.isDemo = false;
     state.demoExpected = null;
+    state.demoReference = null;
+    state.calibration = null;
+    state.heightLine = null;
+    state.heightDetection = null;
+    state.measurePending = [];
     elements.imageStage.hidden = true;
     elements.dropzone.hidden = false;
     elements.imageName.textContent = "未命名图像";
@@ -1011,7 +1436,8 @@
         showToast("标注图生成失败，请重试");
         return;
       }
-      downloadBlob(blob, `${safeBaseName()}-${state.mode === "pods" ? "角果" : "籽粒"}-标注.png`);
+      const suffix = state.mode === "pods" ? "角果与产量" : state.mode === "seeds" ? "籽粒" : "株高";
+      downloadBlob(blob, `${safeBaseName()}-${suffix}-标注.png`);
       render();
     }, "image/png");
   }
@@ -1027,14 +1453,27 @@
     const auto = state.items.filter((item) => item.source === "auto").length;
     const manual = state.items.filter((item) => item.source === "manual").length;
     const correction = manual - Math.max(0, state.lastAutoCount - auto);
+    const modeLabel = state.mode === "pods" ? "角果计数与产量预测" : state.mode === "seeds" ? "籽粒特写" : "株高测量";
+    const scale = calibrationScale();
+    const heightCm = currentHeightCm();
+    const yields = yieldMetrics(capacity);
+    const measuredHeight = heightCm ? Number(heightCm.toFixed(1)) : "";
     const common = {
       图像: state.imageName,
-      模式: state.mode === "pods" ? "角果计数" : "籽粒特写",
-      总数: capacity,
-      自动识别: auto,
-      人工修正: correction,
+      模式: modeLabel,
+      总数: state.mode === "height" ? "" : capacity,
+      自动识别: state.mode === "height" ? "" : auto,
+      人工修正: state.mode === "height" ? "" : correction,
       每角果平均籽粒数: state.mode === "pods" ? state.seedRate : "",
-      估算总籽粒数: state.mode === "pods" ? capacity * state.seedRate : capacity,
+      估算总籽粒数: state.mode === "seeds" ? capacity : state.mode === "pods" ? yields.seedsPerPlant : "",
+      千粒重g: state.mode === "pods" ? state.thousandWeight : "",
+      种植密度株每平方米: state.mode === "pods" ? state.plantDensity : "",
+      田间折算系数百分比: state.mode === "pods" ? state.fieldFactor : "",
+      预测单株产量g: state.mode === "pods" ? Number(yields.singlePlantYieldG.toFixed(3)) : "",
+      预测亩产kg: state.mode === "pods" ? Number(yields.areaYieldKgMu.toFixed(2)) : "",
+      预测公顷产量kg: state.mode === "pods" ? Number(yields.hectareYieldKg.toFixed(2)) : "",
+      地上部长度cm: measuredHeight,
+      标定比例cm每像素: scale ? Number(scale.toFixed(6)) : "",
       候选拟合度: state.quality?.value ?? "",
       分析耗时毫秒: state.lastAnalysisMs,
       已检查遮挡角果: elements.checkSmall.checked ? "是" : "否",
@@ -1042,31 +1481,38 @@
       籽粒估算已校正: elements.checkCalibration.checked ? "是" : "否",
       导出时间: new Date().toLocaleString("zh-CN", { hour12: false })
     };
-    const headers = [
-      "记录类型", "序号", "目标类型", "来源", "X坐标", "Y坐标", "半径",
-      "图像", "模式", "总数", "自动识别", "人工修正", "每角果平均籽粒数",
-      "估算总籽粒数", "候选拟合度", "分析耗时毫秒", "已检查遮挡角果",
-      "已检查边缘角果", "籽粒估算已校正", "导出时间"
-    ];
+    const baseHeaders = ["记录类型", "序号", "目标类型", "来源", "X坐标", "Y坐标", "半径"];
+    const headers = [...baseHeaders, ...Object.keys(common)];
     const rows = [headers.map(csvCell).join(",")];
+    const commonValues = Object.values(common);
     state.items.forEach((item, index) => {
       rows.push([
         "标记", index + 1, item.type === "pod" ? "角果" : "籽粒", item.source === "auto" ? "自动" : "人工",
         item.x.toFixed(1), item.y.toFixed(1), (item.radius || 0).toFixed(1),
-        common.图像, common.模式, common.总数, common.自动识别, common.人工修正,
-        common.每角果平均籽粒数, common.估算总籽粒数, common.候选拟合度,
-        common.分析耗时毫秒, common.已检查遮挡角果, common.已检查边缘角果,
-        common.籽粒估算已校正, common.导出时间
+        ...commonValues
       ].map(csvCell).join(","));
     });
+    if (state.mode === "height" && state.calibration) {
+      rows.push([
+        "测量", 1, "比例尺", "人工", state.calibration.p1.x.toFixed(1), state.calibration.p1.y.toFixed(1),
+        state.calibration.pixelLength.toFixed(1), ...commonValues
+      ].map(csvCell).join(","));
+    }
+    if (state.mode === "height" && state.heightLine) {
+      const pixelLength = Math.hypot(
+        state.heightLine.bottom.x - state.heightLine.top.x,
+        state.heightLine.bottom.y - state.heightLine.top.y
+      );
+      rows.push([
+        "测量", 2, "地上部长度", state.heightLine.source === "auto" ? "自动" : "人工",
+        state.heightLine.top.x.toFixed(1), state.heightLine.top.y.toFixed(1), pixelLength.toFixed(1),
+        ...commonValues
+      ].map(csvCell).join(","));
+    }
     rows.push([
-      "汇总", "", "", "", "", "", "", common.图像, common.模式, common.总数,
-      common.自动识别, common.人工修正, common.每角果平均籽粒数,
-      common.估算总籽粒数, common.候选拟合度, common.分析耗时毫秒,
-      common.已检查遮挡角果, common.已检查边缘角果, common.籽粒估算已校正,
-      common.导出时间
+      "汇总", "", "", "", "", "", "", ...commonValues
     ].map(csvCell).join(","));
-    downloadBlob(new Blob([`\ufeff${rows.join("\r\n")}`], { type: "text/csv;charset=utf-8" }), `${safeBaseName()}-计数结果.csv`);
+    downloadBlob(new Blob([`\ufeff${rows.join("\r\n")}`], { type: "text/csv;charset=utf-8" }), `${safeBaseName()}-${modeLabel}-结果.csv`);
   }
 
   function bindEvents() {
@@ -1115,8 +1561,15 @@
     document.querySelectorAll(".mode-button").forEach((button) => {
       button.addEventListener("click", () => setMode(button.dataset.mode));
     });
-    document.querySelectorAll(".tool-button").forEach((button) => {
+    document.querySelectorAll("#markerTools .tool-button[data-tool]").forEach((button) => {
       button.addEventListener("click", () => setTool(button.dataset.tool));
+    });
+    document.querySelectorAll("#measureTools .tool-button[data-measure-tool]").forEach((button) => {
+      button.addEventListener("click", () => {
+        setMeasureTool(button.dataset.measureTool);
+        render();
+        setStatus(button.dataset.measureTool === "calibrate" ? "在参照物两端各点一次" : "从株顶点到地表基部", false);
+      });
     });
 
     elements.canvas.addEventListener("pointerdown", handleCanvasPointer);
@@ -1136,6 +1589,57 @@
       updateControlLabels();
       updateResults();
     });
+    [elements.thousandWeight, elements.plantDensity, elements.fieldFactor].forEach((input) => {
+      input.addEventListener("input", () => {
+        updateControlLabels();
+        updateResults();
+      });
+    });
+
+    elements.referenceLength.addEventListener("input", () => {
+      const value = clamp(Number(elements.referenceLength.value) || 29.7, 1, 500);
+      state.referenceLength = value;
+      if (state.calibration) {
+        state.calibration.knownCm = value;
+        updateResults();
+        render();
+      }
+    });
+    elements.referenceLength.addEventListener("change", () => {
+      const value = clamp(Number(elements.referenceLength.value) || 29.7, 1, 500);
+      elements.referenceLength.value = String(value);
+      state.referenceLength = value;
+      if (state.calibration) {
+        state.calibration.knownCm = value;
+        updateResults();
+        render();
+      }
+    });
+    elements.autoHeightButton.addEventListener("click", () => {
+      if (!state.heightDetection) {
+        showToast("未自动定位到完整植株，请使用“量株高”手动点选");
+        return;
+      }
+      state.heightLine = {
+        top: { ...state.heightDetection.top },
+        bottom: { ...state.heightDetection.bottom },
+        source: "auto"
+      };
+      state.measurePending = [];
+      updateResults();
+      render();
+      showToast(state.calibration ? "已自动定位并计算地上部长度" : "上下端点已定位，请先完成比例尺标定");
+    });
+    elements.clearMeasurementButton.addEventListener("click", () => {
+      state.calibration = null;
+      state.heightLine = null;
+      state.measurePending = [];
+      setMeasureTool("calibrate");
+      updateResults();
+      render();
+      setStatus("在参照物两端各点一次", false);
+      showToast("测量线与比例尺已清除");
+    });
 
     elements.analyzeButton.addEventListener("click", analyzeImage);
     elements.undoButton.addEventListener("click", undo);
@@ -1147,7 +1651,7 @@
 
   async function runSelfTest() {
     const output = {};
-    for (const mode of ["pods", "seeds"]) {
+    for (const mode of ["pods", "seeds", "height"]) {
       setMode(mode);
       await loadDemo(mode);
       await new Promise((resolve) => window.setTimeout(resolve, 220));
@@ -1159,6 +1663,23 @@
         quality: state.quality?.value ?? 0,
         analysisMs: state.lastAnalysisMs
       };
+      if (mode === "pods") {
+        const yields = yieldMetrics(state.items.length);
+        output.pods.predictedPlantYieldG = Number(yields.singlePlantYieldG.toFixed(3));
+        output.pods.predictedAreaYieldKgMu = Number(yields.areaYieldKgMu.toFixed(2));
+        output.pods.predictedHectareYieldKg = Number(yields.hectareYieldKg.toFixed(2));
+      }
+      if (mode === "height" && state.demoReference && state.heightLine) {
+        const reference = state.demoReference;
+        setMeasureTool("calibrate");
+        handleHeightClick({ ...reference.p1 });
+        handleHeightClick({ ...reference.p2 });
+        updateResults();
+        render();
+        output.height.referencePixels = Number(state.calibration.pixelLength.toFixed(1));
+        output.height.cmPerPixel = Number(calibrationScale().toFixed(6));
+        output.height.heightCm = Number(currentHeightCm().toFixed(2));
+      }
     }
     setMode("pods");
     await loadDemo("pods");
@@ -1206,11 +1727,29 @@
     runSelfTest
   };
 
-  if (new URLSearchParams(window.location.search).has("selftest")) {
+  const query = new URLSearchParams(window.location.search);
+  if (query.has("selftest")) {
     window.addEventListener("load", () => {
       runSelfTest().catch((error) => {
         document.body.dataset.selftestError = error.message || String(error);
       });
+    });
+  } else if (["pods", "seeds", "height"].includes(query.get("view"))) {
+    window.addEventListener("load", async () => {
+      const mode = query.get("view");
+      setMode(mode);
+      await loadDemo(mode);
+      if (mode === "height" && state.demoReference) {
+        const reference = state.demoReference;
+        state.calibration = {
+          p1: { ...reference.p1 },
+          p2: { ...reference.p2 },
+          pixelLength: Math.hypot(reference.p2.x - reference.p1.x, reference.p2.y - reference.p1.y),
+          knownCm: reference.knownCm
+        };
+        updateResults();
+        render();
+      }
     });
   }
 })();
