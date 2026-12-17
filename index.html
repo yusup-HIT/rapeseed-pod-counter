@@ -6,6 +6,7 @@
   <meta name="description" content="油菜角果与籽粒计数：上传一张照片，在浏览器本地自动识别、人工校正并导出结果。">
   <title>荚见 · 油菜角果智数</title>
   <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="research.css">
 </head>
 <body>
   <header class="site-header">
@@ -26,6 +27,8 @@
     </a>
     <nav class="header-nav" aria-label="页面导航">
       <a href="#analyzer">开始计数</a>
+      <a href="#research">研究工作台</a>
+      <a href="#literature">文献检索</a>
       <a href="#guide">拍摄指南</a>
       <a href="#method">方法与边界</a>
     </nav>
@@ -43,7 +46,7 @@
       <div class="hero-copy">
         <p class="eyebrow"><span></span> 一图完成油菜产量表型</p>
         <h1>拍下一株油菜，<br><em>数清角果，<br>估算籽粒。</em></h1>
-        <p class="hero-lead">上传一张成熟期油菜地上部照片。系统自动标记角果候选，支持逐点校正；加入已知长度参照物后，还能测量地上部长度，并预测单株、亩产和公顷产量。</p>
+        <p class="hero-lead">上传一张成熟期油菜地上部照片。系统自动标记角果候选，支持逐点校正；加入已知长度参照物后，还能测量地上部长度，并预测单株、亩产和公顷产量。多样本研究可继续进入数据工作台，完成清洗、探索、可视化和有边界的统计结论；文献功能实时检索可核验的学术题录。</p>
         <div class="hero-actions">
           <button class="button button-primary" id="heroUploadButton" type="button">
             <svg aria-hidden="true" viewBox="0 0 20 20">
@@ -57,6 +60,8 @@
           <span><i></i> 浏览器本地识别</span>
           <span><i></i> 可人工校正</span>
           <span><i></i> 测株高与预测产量</span>
+          <span><i></i> 文献可核验</span>
+          <span><i></i> 多样本统计工作流</span>
         </div>
       </div>
       <div class="hero-visual" aria-hidden="true">
@@ -266,6 +271,7 @@
             </div>
           </div>
           <p class="quality-label" id="qualityLabel">等待图像</p>
+          <div class="review-status" id="reviewStatus">候选结果 · 待人工复核</div>
           <div class="result-divider"></div>
           <div class="metric-list">
             <div>
@@ -310,6 +316,10 @@
               <svg aria-hidden="true" viewBox="0 0 20 20"><path d="M5.2 2.8h6.6l3 3v11.4H5.2V2.8Z" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M11.8 2.8v3h3M7.6 10h4.8M7.6 13h4.8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
               结果 CSV
             </button>
+            <button class="button button-secondary research-send-button" id="sendResearchButton" type="button" disabled>
+              <svg aria-hidden="true" viewBox="0 0 20 20"><path d="M3.5 16.5h13M5.5 13.2 10 3l4.5 10.2M7.1 9.8h5.8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              送入研究工作台
+            </button>
           </div>
           <div class="review-checklist">
             <p>复核提示</p>
@@ -324,6 +334,306 @@
         </aside>
       </div>
       <p class="workspace-footnote">识别结果为图像辅助估算，不替代田间取样、考种或人工复核。</p>
+    </section>
+
+    <section class="research-section" id="research">
+      <div class="section-heading research-heading">
+        <div>
+          <p class="eyebrow"><span></span> 可复现研究工作台</p>
+          <h2>从多样本数据到有边界的结论</h2>
+        </div>
+        <p>导入 CSV 后，在浏览器内完成清洗、缺失与离群值处理、描述统计、图表探索和统计检验。网站只根据你的数据输出结论，不预填虚构结果，也不把相关性写成因果关系。</p>
+      </div>
+
+      <div class="research-workflow" aria-label="研究分析流程">
+        <span><b>01</b> 导入与清洗</span>
+        <i></i>
+        <span><b>02</b> 描述与探索</span>
+        <i></i>
+        <span><b>03</b> 分组、相关与回归</span>
+        <i></i>
+        <span><b>04</b> 可视化与报告</span>
+      </div>
+
+      <article class="research-card research-import-card">
+        <header class="research-card-header">
+          <div>
+            <span class="research-step">01</span>
+            <div>
+              <h3>导入数据并执行预处理</h3>
+              <p>支持逗号、分号或 Tab 分隔的 CSV；透视表式宽表最方便。图像计数台也可把当前结果作为一行送入这里。</p>
+            </div>
+          </div>
+          <div class="research-button-row">
+            <input id="researchFileInput" type="file" accept=".csv,.tsv,.txt,text/csv,text/plain" hidden>
+            <button class="button button-primary button-compact" id="researchUploadButton" type="button">选择 CSV</button>
+            <button class="button button-secondary button-compact" id="researchSampleButton" type="button">载入演示数据</button>
+            <button class="button button-secondary button-compact" id="researchTemplateButton" type="button">下载数据模板</button>
+            <button class="button button-secondary button-compact" id="researchExportCleanButton" type="button" disabled>导出清洗数据</button>
+          </div>
+        </header>
+
+        <div class="research-data-notice" id="researchDataNotice" hidden></div>
+
+        <details class="research-paste-drawer">
+          <summary>或直接粘贴 CSV 文本</summary>
+          <textarea id="researchPasteInput" rows="5" placeholder="plot_id,treatment,siliques_per_plant,thousand_seed_weight_g,yield_kg_hm2&#10;P01,CK,286,3.92,2410&#10;P02,N120,332,4.05,2865"></textarea>
+          <button class="button button-secondary button-compact" id="researchPasteButton" type="button">解析粘贴数据</button>
+        </details>
+
+        <div class="research-empty" id="researchDatasetEmpty">
+          <span aria-hidden="true">∑</span>
+          <strong>尚未载入数据</strong>
+          <p>可选择自己的 CSV，或先载入明确标注为“合成演示”的数据体验完整流程。</p>
+        </div>
+
+        <div class="research-dataset" id="researchDatasetContent" hidden>
+          <div class="research-dataset-bar">
+            <div>
+              <strong id="researchDatasetName">数据集</strong>
+              <span id="researchDatasetMeta"></span>
+            </div>
+            <button class="research-text-button" id="researchClearButton" type="button">清空数据集</button>
+          </div>
+
+          <div class="research-preview-wrap">
+            <table class="research-preview-table" id="researchPreviewTable" aria-label="原始数据预览"></table>
+            <p class="research-table-note" id="researchPreviewNote">仅显示前 8 行。</p>
+          </div>
+
+          <div class="research-config-grid">
+            <div class="research-config-panel">
+              <h4>变量识别</h4>
+              <label class="research-field">
+                <span>样本编号列（可选）</span>
+                <select id="researchIdField"></select>
+              </label>
+              <label class="research-field">
+                <span>分组变量（可选）</span>
+                <select id="researchGroupField"></select>
+              </label>
+              <div class="research-field">
+                <span>参与分析的数值变量</span>
+                <div class="research-numeric-list" id="researchNumericColumns"></div>
+                <small>系统按“非缺失值中至少 70% 可解析为数字”自动识别，可手动取消不需要的列。</small>
+              </div>
+            </div>
+
+            <div class="research-config-panel">
+              <h4>预处理规则</h4>
+              <div class="research-config-two">
+                <label class="research-field">
+                  <span>缺失值处理</span>
+                  <select id="researchMissingMode">
+                    <option value="drop">删除含缺失的分析行</option>
+                    <option value="fill" selected>数值中位数 / 分类众数填补</option>
+                    <option value="keep">保留缺失，分析时成对剔除</option>
+                  </select>
+                </label>
+                <label class="research-field">
+                  <span>离群值处理（1.5 × IQR）</span>
+                  <select id="researchOutlierMode">
+                    <option value="flag" selected>标记但保留</option>
+                    <option value="keep">不检查</option>
+                    <option value="remove">移除离群行</option>
+                  </select>
+                </label>
+              </div>
+              <label class="research-check"><input id="researchDedupe" type="checkbox" checked><span>删除所有字段完全相同的重复行</span></label>
+              <label class="research-check"><input id="researchRejectNegative" type="checkbox" checked><span>将表型/产量类变量的负值视为无效值</span></label>
+              <label class="research-field research-min-group">
+                <span>每组最少样本数</span>
+                <input id="researchMinGroup" type="number" min="2" max="30" value="3">
+              </label>
+              <button class="button button-primary research-run-button" id="researchPrepareButton" type="button">运行预处理与探索</button>
+            </div>
+          </div>
+
+          <div class="research-audit" id="researchAudit" hidden>
+            <h4>可追溯的预处理审计</h4>
+            <ol id="researchAuditList"></ol>
+          </div>
+        </div>
+      </article>
+
+      <div class="research-result-grid">
+        <article class="research-card research-stats-card">
+          <header class="research-card-header research-card-header-simple">
+            <div>
+              <span class="research-step">02</span>
+              <div>
+                <h3>数据探索</h3>
+                <p>描述统计随预处理结果更新；CV 为样本标准差与均值绝对值之比。</p>
+              </div>
+            </div>
+          </header>
+          <div class="research-stats-empty" id="researchStatsEmpty">完成预处理后显示样本量、集中趋势、离散程度与分布范围。</div>
+          <div class="research-table-scroll" id="researchStatsWrap" hidden>
+            <table class="research-stats-table" id="researchStatsTable" aria-label="描述统计表"></table>
+          </div>
+        </article>
+
+        <article class="research-card research-chart-card">
+          <header class="research-card-header research-card-header-simple">
+            <div>
+              <span class="research-step">03</span>
+              <div>
+                <h3>交互式可视化</h3>
+                <p>图表为本地 SVG，可直接导出；坐标、样本量和分组均来自当前清洗结果。</p>
+              </div>
+            </div>
+          </header>
+          <div class="research-chart-controls">
+            <label class="research-field">
+              <span>图表类型</span>
+              <select id="researchChartType">
+                <option value="histogram">直方图</option>
+                <option value="box">分组箱线图</option>
+                <option value="scatter">散点图与线性趋势</option>
+                <option value="bar">分组均值 ± 标准差</option>
+              </select>
+            </label>
+            <label class="research-field">
+              <span>主变量 Y</span>
+              <select id="researchChartY"></select>
+            </label>
+            <label class="research-field">
+              <span>变量 X / 分组</span>
+              <select id="researchChartX"></select>
+            </label>
+            <label class="research-field">
+              <span>着色分组（可选）</span>
+              <select id="researchChartGroup"></select>
+            </label>
+          </div>
+          <div class="research-chart-toolbar">
+            <button class="button button-primary button-compact" id="researchRenderChartButton" type="button" disabled>生成图表</button>
+            <button class="button button-secondary button-compact" id="researchExportChartButton" type="button" disabled>导出 SVG</button>
+          </div>
+          <div class="research-chart-stage" id="researchChartStage">
+            <div class="research-chart-empty">完成预处理后选择变量并生成图表。</div>
+          </div>
+        </article>
+      </div>
+
+      <div class="research-result-grid research-inference-grid">
+        <article class="research-card research-inference-card">
+          <header class="research-card-header research-card-header-simple">
+            <div>
+              <span class="research-step">04</span>
+              <div>
+                <h3>统计分析与结论生成</h3>
+                <p>两独立组采用 Welch t 检验；三组及以上采用单因素方差分析；连续变量关系采用 Pearson 相关或一元 OLS 回归。</p>
+              </div>
+            </div>
+          </header>
+          <div class="research-analysis-controls">
+            <label class="research-field">
+              <span>分析方法</span>
+              <select id="researchMethod">
+                <option value="auto">自动综合（分组 + 相关/回归）</option>
+                <option value="group">分组差异</option>
+                <option value="correlation">Pearson 相关</option>
+                <option value="regression">一元线性回归</option>
+              </select>
+            </label>
+            <label class="research-field">
+              <span>结果变量 Y</span>
+              <select id="researchAnalysisY"></select>
+            </label>
+            <label class="research-field">
+              <span>解释变量 / 协变量 X</span>
+              <select id="researchAnalysisX"></select>
+            </label>
+            <label class="research-field">
+              <span>分组变量</span>
+              <select id="researchAnalysisGroup"></select>
+            </label>
+          </div>
+          <button class="button button-primary research-run-button" id="researchAnalyzeButton" type="button" disabled>基于当前数据生成结论</button>
+          <div class="research-findings-empty" id="researchFindingsEmpty">完成预处理后，网站将给出检验统计量、p 值、效应量和不确定性说明。</div>
+          <div class="research-findings" id="researchFindings" hidden></div>
+        </article>
+
+        <article class="research-card research-report-card">
+          <header class="research-card-header research-card-header-simple">
+            <div>
+              <span class="research-step">↗</span>
+              <div>
+                <h3>方法与报告</h3>
+                <p>结论只引用实际计算值；导出报告会同时附上预处理审计、方法和最近一次文献检索题录。</p>
+              </div>
+            </div>
+          </header>
+          <div class="research-method-notes">
+            <div><b>描述统计</b><span>n、均值、样本 SD、CV、中位数、Q1、Q3、IQR、最小值、最大值</span></div>
+            <div><b>Welch t</b><span>不假定两组方差相等；报告均值差、t、Welch-Satterthwaite 自由度与双侧 p 值</span></div>
+            <div><b>单因素 ANOVA</b><span>报告 F、组间/组内自由度、双侧 p 值与 η²；显著后仍需做事后比较</span></div>
+            <div><b>Pearson / OLS</b><span>报告 r、R²、斜率、截距与斜率 95% 置信区间；不自动推断因果</span></div>
+          </div>
+          <div class="research-report-actions">
+            <button class="button button-primary button-compact" id="researchExportReportButton" type="button" disabled>导出 Markdown 报告</button>
+            <button class="button button-secondary button-compact" id="researchCopySummaryButton" type="button" disabled>复制结论摘要</button>
+          </div>
+          <label class="research-check research-report-check">
+            <input id="researchAttachLiterature" type="checkbox" checked>
+            <span>导出报告时附上当前文献检索题录（含数据库来源与 DOI）</span>
+          </label>
+          <div class="research-report-meta" id="researchReportMeta">
+            <span>尚未生成分析结果</span>
+          </div>
+          <a class="research-handbook-link" href="https://www.itl.nist.gov/div898/handbook/" target="_blank" rel="noopener noreferrer">方法背景参考：NIST/SEMATECH e-Handbook of Statistical Methods ↗</a>
+        </article>
+      </div>
+    </section>
+
+    <section class="literature-section" id="literature">
+      <div class="section-heading literature-heading">
+        <div>
+          <p class="eyebrow"><span></span> 实时、可核验的文献线索</p>
+          <h2>检索学术数据库，不生成虚构论文</h2>
+        </div>
+        <p>搜索通过 OpenAlex 与 Crossref 的公开学术接口实时完成。页面原样展示数据库返回的标题、作者、年份、期刊、摘要片段与 DOI；任何字段都不会由网站补写，打不开或未返回的结果会明确报错。</p>
+      </div>
+
+      <div class="literature-search-card">
+        <form class="literature-search-form" id="literatureForm">
+          <label class="literature-query-field">
+            <span>研究主题、作物性状或方法关键词</span>
+            <input id="literatureQuery" type="search" autocomplete="off" placeholder="例如：rapeseed silique counting deep learning" required>
+          </label>
+          <label class="research-field literature-filter-field">
+            <span>起始年份</span>
+            <input id="literatureYearFrom" type="number" min="1900" max="2100" value="2015">
+          </label>
+          <label class="research-field literature-filter-field">
+            <span>排序</span>
+            <select id="literatureSort">
+              <option value="relevance">相关度</option>
+              <option value="citations">被引次数</option>
+              <option value="recent">发表时间</option>
+            </select>
+          </label>
+          <button class="button button-primary" id="literatureSearchButton" type="submit">检索文献</button>
+        </form>
+
+        <div class="literature-suggestions" aria-label="示例检索词">
+          <span>试试：</span>
+          <button type="button" data-literature-query="rapeseed silique phenotyping yield">油菜角果表型与产量</button>
+          <button type="button" data-literature-query="rapeseed pod counting deep learning">角果目标检测与计数</button>
+          <button type="button" data-literature-query="rapeseed yield components thousand seed weight">产量构成因素与千粒重</button>
+          <button type="button" data-literature-query="Brassica napus seeds per silique manual counting">每角果籽粒数与考种</button>
+        </div>
+
+        <div class="literature-status" id="literatureStatus" role="status" aria-live="polite">
+          输入英文或中文检索词后开始搜索。数据库接口需要联网；图像与数据工作流仍在本机运行。
+        </div>
+        <div class="literature-results" id="literatureResults"></div>
+        <div class="literature-provenance">
+          <strong>真实性规则</strong>
+          <span>每条结果的标题与 DOI 必须来自本次接口响应。页面不缓存伪造文献；摘要缺失时明确显示“数据库未提供摘要”。文献题录只用于提供研究线索，不能自动证明你的数据结论。</span>
+        </div>
+      </div>
     </section>
 
     <section class="guide-section" id="guide">
@@ -450,5 +760,6 @@
     });
   </script>
   <script src="app.js"></script>
+  <script src="research.js"></script>
 </body>
 </html>

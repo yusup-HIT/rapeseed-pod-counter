@@ -1,34 +1,44 @@
 ---
 name: rapeseed-pod-counter
-description: Count rapeseed siliques, measure calibrated above-ground length, and predict plant and area yield from photos using the local browser tool. Use when the user asks to count rapeseed pods or seeds, measure rapeseed plant height, or predict rapeseed yield.
+description: Count rapeseed siliques, measure calibrated above-ground length, predict yield, and analyze multi-sample rapeseed data with auditable preprocessing, statistics, visualization, and live literature search.
 ---
 
-# Rapeseed Pod Counter
+# Rapeseed Pod Counter and Research Workbench
 
-Use the local, browser-based tool in this workspace:
+Use the browser-based site in this repository to count rapeseed siliques, measure calibrated plant length, predict yield from photos, and analyze multi-sample rapeseed tables.
 
-`outputs/rapeseed-pod-counter/index.html`
+## Image workflow
 
-## Workflow
-
-1. Open the website and ask the user to upload one mature above-ground rapeseed photo.
+1. Open the website and upload one mature above-ground rapeseed photo.
 2. Use `角果计数` mode for intact pods on a whole plant.
-3. Review the automatic candidates, then use `点选补计` and `擦除标记` to correct misses and false positives.
-4. Ask for or use a validated average seed count per pod, then adjust `每角果平均籽粒数`.
-5. Report the pod count, average seeds per pod, estimated seed total, and any manual correction separately.
-6. For a threshed seed close-up, use `籽粒特写` mode instead.
-7. To measure above-ground length, switch to `株高测量`, enter the known length of an in-frame reference (for example A4 long edge `29.7 cm`), click both reference endpoints, then click the plant top and soil-line base.
-8. For yield prediction, use the user's actual thousand-seed weight, plant density, and field realization factor, then report single-plant yield, kg/亩, and kg/hm² separately from observed yield.
+3. Treat automatic detections as candidates. Review and correct them with `点选补计` and `擦除标记`.
+4. Complete the review checklist for occluded pods, edge pods, and calibrated seeds-per-pod assumptions.
+5. Report automatic detections and manual corrections separately. Do not call the result a ground-truth biological count unless review is complete and validated against manual sampling.
+6. Use `籽粒特写` only for threshed seeds that are visibly countable.
+7. For calibrated length, place a known-length reference in the same plane, calibrate both reference endpoints, then measure the plant top to soil-line base.
+8. Yield outputs are explanatory predictions, not measured plot harvest.
 
-## Required Caveat
+## Data research workflow
 
-An intact-plant photo cannot expose every seed inside the pods. Never present the seed number as an exact biological count. Always label it as an estimate based on the selected average seeds per pod unless the image is a threshed seed close-up.
+1. Export results from the image counter or open `研究工作台`.
+2. Click `送入研究工作台` to append the current image observation, or upload a CSV.
+3. Select numeric columns and a grouping column, then choose preprocessing rules.
+4. Run `预处理与探索` and inspect the audit trail and descriptive statistics.
+5. Generate a histogram, grouped box plot, scatter plot, or group mean/SD chart.
+6. Run group comparison, Pearson correlation, or OLS regression. Read p values, effect sizes, confidence intervals, and caveats together.
+7. Export cleaned CSV, SVG chart, or the Markdown report.
 
-A photo without a known physical reference has no absolute centimeter scale. Do not report calibrated plant length unless the reference length and endpoints establish a valid `cm/pixel` scale. Yield is an explanatory prediction based on user inputs, not a measured plot harvest.
+## Literature workflow
 
-## Outputs
+1. Open `文献检索`.
+2. Search OpenAlex and Crossref with specific crop, trait, or method terms.
+3. Use only returned titles, authors, years, venues, abstracts, DOIs, and links. Never invent missing metadata.
+4. If a database fails or an abstract is absent, state that explicitly.
+5. Treat citations as research leads, not proof of the user's data conclusion.
 
-The website can export:
+## Required caveats
 
-- an annotated PNG;
-- a per-marker CSV with counts, coordinates, settings, and review status.
+- An intact-plant photo cannot expose every seed inside the pods. Label seed totals as estimates based on a validated average seeds per pod.
+- A photo without a valid known-length reference has no absolute centimeter scale.
+- Synthetic demo data is only for demonstrating workflow and is not research evidence.
+- Statistical significance is not causation. Check sampling independence, study design, multiple comparisons, missingness, outliers, model assumptions, and measurement error.

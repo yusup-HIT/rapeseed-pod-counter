@@ -93,8 +93,10 @@
     ringValue: document.getElementById("ringValue"),
     qualityValue: document.getElementById("qualityValue"),
     qualityLabel: document.getElementById("qualityLabel"),
+    reviewStatus: document.getElementById("reviewStatus"),
     exportImageButton: document.getElementById("exportImageButton"),
     exportCsvButton: document.getElementById("exportCsvButton"),
+    sendResearchButton: document.getElementById("sendResearchButton"),
     emptyResults: document.getElementById("emptyResults"),
     checkSmall: document.getElementById("checkSmall"),
     checkEdge: document.getElementById("checkEdge"),
@@ -150,6 +152,7 @@
     elements.analysisControls.setAttribute("aria-disabled", String(!enabled));
     elements.exportImageButton.disabled = !enabled;
     elements.exportCsvButton.disabled = !enabled;
+    if (elements.sendResearchButton) elements.sendResearchButton.disabled = !enabled;
   }
 
   function updateRangeFill(input) {
@@ -284,6 +287,7 @@
       render();
       analyzeImage();
     }
+    updateReviewStatus();
   }
 
   function setTool(tool) {
@@ -327,6 +331,7 @@
     elements.undoButton.disabled = true;
     elements.emptyResults.hidden = false;
     setControlsEnabled(false);
+    updateReviewStatus();
   }
 
   function openFilePicker() {
@@ -1243,6 +1248,70 @@
     elements.qualityRing.setAttribute("aria-label", `候选拟合度 ${quality}%`);
     elements.ringValue.style.strokeDashoffset = String(131.95 * (1 - quality / 100));
     elements.emptyResults.hidden = state.analysisReady;
+    updateReviewStatus();
+    window.dispatchEvent(new CustomEvent("rapeseed:analysis-updated"));
+  }
+
+  function isReviewComplete() {
+    if (!state.sourceCanvas || !state.analysisReady) return false;
+    if (state.mode === "pods") {
+      return elements.checkSmall.checked && elements.checkEdge.checked && elements.checkCalibration.checked;
+    }
+    if (state.mode === "seeds") {
+      return elements.checkSmall.checked && elements.checkEdge.checked;
+    }
+    return Boolean(state.calibration && state.heightLine && calibrationScale());
+  }
+
+  function updateReviewStatus() {
+    if (!elements.reviewStatus) return;
+    const complete = isReviewComplete();
+    elements.reviewStatus.classList.toggle("is-complete", complete);
+    elements.reviewStatus.classList.toggle("is-pending", !complete);
+    if (!state.sourceCanvas || !state.analysisReady) {
+      elements.reviewStatus.textContent = "候选结果 · 等待图像";
+    } else if (state.mode === "height") {
+      elements.reviewStatus.textContent = complete ? "测量已完成 · 比例尺与端点均已建立" : "测量待完成 · 请完成比例尺和端点";
+    } else {
+      elements.reviewStatus.textContent = complete ? "已完成人工复核 · 可送入研究分析" : "候选结果 · 尚有复核项未确认";
+    }
+  }
+
+  function getCurrentObservation() {
+    if (!state.analysisReady) return null;
+    const total = state.mode === "height" ? null : state.items.length;
+    const auto = state.items.filter((item) => item.source === "auto").length;
+    const manualAdded = state.items.filter((item) => item.source === "manual").length;
+    const removedAutomatic = Math.max(0, state.lastAutoCount - auto);
+    const correction = manualAdded - removedAutomatic;
+    const yields = yieldMetrics(state.items.length);
+    const heightCm = currentHeightCm();
+    const scale = calibrationScale();
+    return {
+      sample_id: state.imageName || `图像样本-${Date.now()}`,
+      observation_mode: state.mode,
+      observation_label: state.mode === "pods" ? "角果计数" : state.mode === "seeds" ? "籽粒特写" : "株高测量",
+      siliques_per_plant: state.mode === "pods" ? total : null,
+      visible_seeds: state.mode === "seeds" ? total : null,
+      seeds_per_silique: state.mode === "pods" ? state.seedRate : null,
+      estimated_seeds_per_plant: state.mode === "pods" ? Number(yields.seedsPerPlant.toFixed(3)) : state.mode === "seeds" ? total : null,
+      thousand_seed_weight_g: state.mode === "pods" ? state.thousandWeight : null,
+      plant_density_m2: state.mode === "pods" ? state.plantDensity : null,
+      field_factor_percent: state.mode === "pods" ? state.fieldFactor : null,
+      predicted_yield_kg_hm2: state.mode === "pods" ? Number(yields.hectareYieldKg.toFixed(3)) : null,
+      measured_height_cm: heightCm ? Number(heightCm.toFixed(2)) : null,
+      auto_detected: state.mode === "height" ? "" : auto,
+      manual_correction: state.mode === "height" ? "" : correction,
+      candidate_quality_percent: state.quality?.value ?? null,
+      scale_cm_per_pixel: scale ?? null,
+      is_demo_image: Boolean(state.isDemo),
+      reviewed_small_siliques: Boolean(elements.checkSmall.checked),
+      reviewed_edge_siliques: Boolean(elements.checkEdge.checked),
+      calibrated_calibration: Boolean(elements.checkCalibration.checked),
+      review_complete: isReviewComplete(),
+      review_status: elements.reviewStatus?.textContent || "",
+      created_at: new Date().toISOString()
+    };
   }
 
   function drawMarker(item, index, totalCount) {
@@ -1479,6 +1548,7 @@
       已检查遮挡角果: elements.checkSmall.checked ? "是" : "否",
       已检查边缘角果: elements.checkEdge.checked ? "是" : "否",
       籽粒估算已校正: elements.checkCalibration.checked ? "是" : "否",
+      计数复核状态: elements.reviewStatus?.textContent || "",
       导出时间: new Date().toLocaleString("zh-CN", { hour12: false })
     };
     const baseHeaders = ["记录类型", "序号", "目标类型", "来源", "X坐标", "Y坐标", "半径"];
@@ -1646,7 +1716,12 @@
     elements.resetButton.addEventListener("click", resetWorkspace);
     elements.exportImageButton.addEventListener("click", exportAnnotatedImage);
     elements.exportCsvButton.addEventListener("click", exportCsv);
-    elements.checkSmall.addEventListener("change", () => showToast(elements.checkSmall.checked ? "已记下遮挡检查" : "已取消遮挡检查"));
+    [elements.checkSmall, elements.checkEdge, elements.checkCalibration].forEach((checkbox) => {
+      checkbox.addEventListener("change", () => {
+        updateReviewStatus();
+        showToast(checkbox.checked ? "已记下本项复核" : "已取消本项复核");
+      });
+    });
   }
 
   async function runSelfTest() {
@@ -1724,7 +1799,12 @@
     analyzeImage,
     loadDemo,
     setMode,
-    runSelfTest
+    runSelfTest,
+    getCurrentObservation
+  };
+
+  window.RapeseedCounter = {
+    getCurrentObservation
   };
 
   const query = new URLSearchParams(window.location.search);

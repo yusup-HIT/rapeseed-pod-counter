@@ -1160,6 +1160,29 @@ main {
   font-size: 0.67rem;
 }
 
+.review-status {
+  width: fit-content;
+  padding: 5px 9px;
+  margin-top: 9px;
+  border: 1px solid rgba(212, 170, 74, 0.36);
+  border-radius: 999px;
+  color: #725417;
+  background: rgba(243, 229, 187, 0.5);
+  font-size: 0.64rem;
+  font-weight: 800;
+  line-height: 1.4;
+}
+
+.review-status.is-complete {
+  color: var(--green);
+  border-color: rgba(49, 92, 69, 0.22);
+  background: rgba(223, 232, 215, 0.65);
+}
+
+.review-status.is-pending {
+  color: #725417;
+}
+
 .result-divider {
   height: 1px;
   margin: 21px 0;
